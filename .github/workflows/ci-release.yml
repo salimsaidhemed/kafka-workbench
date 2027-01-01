@@ -1,0 +1,128 @@
+name: Build and package
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: workbench-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: Package ${{ matrix.target }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            target: windows-x64
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x86_64
+          - os: ubuntu-22.04
+            target: linux-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Verify release tag matches app version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          version="$(python -c 'from version import APP_VERSION; print(APP_VERSION)')"
+          test "$GITHUB_REF_NAME" = "v$version"
+      - name: Install build dependencies
+        run: python -m pip install -r requirements-build.txt
+      - name: Verify target architecture and Kafka library
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          python -c "import os, platform, confluent_kafka; target=os.environ['TARGET']; machine=platform.machine().lower(); expected=('arm64','aarch64') if target.endswith('arm64') else ('amd64','x86_64'); assert machine in expected, (machine, target); print(confluent_kafka.libversion())"
+      - name: Test Kafka and launch logic
+        run: |
+          python -m unittest discover -s tests -p "test_kafka_client.py" -v
+          python -m unittest discover -s tests -p "test_packaging.py" -v
+      - name: Linux graphical test dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth libx11-6 libxext6 libxrender1 libxft2 libfontconfig1 libxcb1 libxss1
+      - name: Test compact GUI and editor
+        if: runner.os == 'Linux'
+        run: xvfb-run -a python -m unittest discover -s tests -p "test_gui.py" -v
+      - name: Freeze desktop app
+        run: python packaging/build.py
+      - name: Smoke test frozen Windows app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path 'dist/KafkaWorkbench/KafkaWorkbench.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Packaged smoke test failed: $($p.ExitCode)" }
+      - name: Smoke test frozen macOS app
+        if: runner.os == 'macOS'
+        run: dist/KafkaWorkbench.app/Contents/MacOS/KafkaWorkbench --smoke-test
+      - name: Smoke test frozen Linux GUI
+        if: runner.os == 'Linux'
+        run: xvfb-run -a dist/KafkaWorkbench/KafkaWorkbench --smoke-test-gui
+      - name: Create Windows ZIP and installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows.ps1
+      - name: Create macOS ZIP and PKG
+        if: runner.os == 'macOS'
+        run: bash packaging/macos.sh
+      - name: Create Linux TAR.GZ and DEB
+        if: runner.os == 'Linux'
+        run: bash packaging/linux.sh
+      - name: Validate packages and generate SHA-256 checksums
+        run: python packaging/checksums.py ${{ matrix.target }}
+      - name: Upload packages for testing
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: kafka-workbench-${{ matrix.target }}
+          path: artifacts/*
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+  release:
+    name: Publish tagged GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download successful packages
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: kafka-workbench-*
+          merge-multiple: true
+          path: release-assets
+      - name: Verify package checksums
+        working-directory: release-assets
+        run: sha256sum --check SHA256SUMS-*.txt
+      - name: Create release for existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release-assets/* --verify-tag --generate-notes
