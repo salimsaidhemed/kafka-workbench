@@ -3,7 +3,8 @@ Set-Location (Join-Path $PSScriptRoot '..')
 $version = (python -c "from version import APP_VERSION; print(APP_VERSION)").Trim()
 if ($LASTEXITCODE -ne 0) { throw "Version lookup failed" }
 New-Item -ItemType Directory -Force artifacts | Out-Null
-Compress-Archive -Path 'dist/KafkaWorkbench' -DestinationPath "artifacts/Kafka-Workbench-$version-windows-x64-portable.zip" -Force
+python packaging/windows_portable.py
+if ($LASTEXITCODE -ne 0) { throw "Portable package creation failed" }
 $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
 if ($compiler) {
     $iscc = $compiler.Source

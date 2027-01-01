@@ -19,6 +19,7 @@ OutputBaseFilename=Kafka-Workbench-{#AppVersion}-windows-x64-setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\build\branding\kafka-workbench.ico
 UninstallDisplayIcon={app}\KafkaWorkbench.exe
 CloseApplications=yes
 RestartApplications=no

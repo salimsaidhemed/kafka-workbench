@@ -59,6 +59,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p "test_kafka_client.py" -v
           python -m unittest discover -s tests -p "test_packaging.py" -v
+          python -m unittest discover -s tests -p "test_runtime.py" -v
       - name: Linux graphical test dependencies
         if: runner.os == 'Linux'
         run: |
@@ -81,10 +82,14 @@ jobs:
       - name: Smoke test frozen Linux GUI
         if: runner.os == 'Linux'
         run: xvfb-run -a dist/KafkaWorkbench/KafkaWorkbench --smoke-test-gui
-      - name: Create Windows ZIP and installer
+      - name: Create Windows standalone EXE, folder ZIP and installer
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./packaging/windows.ps1
+      - name: Test Windows portable downloads from isolated paths
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/test-windows-portable.ps1
       - name: Create macOS ZIP and PKG
         if: runner.os == 'macOS'
         run: bash packaging/macos.sh

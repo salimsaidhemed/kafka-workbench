@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-labelledby="title">
+  <title id="title">Kafka Workbench — three event log partitions</title>
+  <rect x="64" y="64" width="896" height="896" rx="208" fill="#163E34"/>
+  <rect x="91" y="91" width="842" height="842" rx="181" fill="none" stroke="#396355" stroke-width="8"/>
+  <g fill="#29594C">
+    <rect x="190" y="239" width="644" height="142" rx="66"/>
+    <rect x="190" y="441" width="644" height="142" rx="66"/>
+    <rect x="190" y="643" width="644" height="142" rx="66"/>
+  </g>
+  <g fill="#E5F5EA">
+    <rect x="246" y="272" width="104" height="76" rx="24"/><rect x="372" y="272" width="104" height="76" rx="24"/><rect x="498" y="272" width="104" height="76" rx="24"/>
+    <rect x="246" y="474" width="104" height="76" rx="24"/><rect x="372" y="474" width="104" height="76" rx="24"/>
+    <rect x="246" y="676" width="104" height="76" rx="24"/><rect x="372" y="676" width="104" height="76" rx="24"/><rect x="498" y="676" width="104" height="76" rx="24"/>
+  </g>
+  <rect x="498" y="474" width="104" height="76" rx="24" fill="#F4BE65"/>
+  <g fill="none" stroke="#99E2BA" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M651 310h106m-44-44 44 44-44 44"/>
+    <path d="M651 512h106m-44-44 44 44-44 44"/>
+    <path d="M651 714h106m-44-44 44 44-44 44"/>
+  </g>
+</svg>
