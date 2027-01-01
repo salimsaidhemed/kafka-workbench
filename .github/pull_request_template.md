@@ -14,7 +14,8 @@ List known limitations or manual checks. Maintainer reviews, tests and merges.
 
 ## Architecture / quality gates for affected areas
 - [ ] UI changes: keyboard, focus, resize and DPI considered; Windows/macOS behavior verified or clearly marked unverified
-- [ ] Threading changes: no Tk access from workers, bounded operations, cancellation and error handling
+- [ ] Threading changes: no Qt widget access from workers, bounded operations, cancellation and error handling
 - [ ] Security: TLS validation and least privilege; no secrets or event payloads in logs/config/commits
 - [ ] Packaging: exact portable and installer artifacts tested, checksums, icon and independent instances verified
+- [ ] Verify Qt bundled dependencies, notices, corresponding sources and LGPL replacement/rebuild instructions
 - [ ] Document remaining limitations; maintainers retain merge/release control

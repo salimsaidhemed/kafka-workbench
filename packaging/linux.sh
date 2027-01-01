@@ -32,7 +32,7 @@ Section: devel
 Priority: optional
 Architecture: amd64
 Maintainer: Kafka Workbench contributors <noreply@github.com>
-Depends: libc6 (>= 2.35), libx11-6, libxext6, libxrender1, libxft2, libfontconfig1, libxcb1, libxss1, ca-certificates
+Depends: libc6 (>= 2.35), libx11-6, libxext6, libxrender1, libfontconfig1, libxcb1, libx11-xcb1, libxcb-cursor0, libxcb-icccm4, libxcb-image0, libxcb-util1, libxcb-xinput0, libxcb-keysyms1, libxcb-randr0, libxcb-render0, libxcb-render-util0, libxcb-shape0, libxcb-xfixes0, libxcb-xkb1, libxkbcommon0, libxkbcommon-x11-0, libgl1, libegl1, libdbus-1-3, libfreetype6, libglib2.0-0, libxi6, libsm6, libice6, ca-certificates
 Description: Desktop Kafka producer and consumer workbench
  A local graphical Kafka utility for learning partition routing and consumer groups.
 CONTROL

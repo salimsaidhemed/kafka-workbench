@@ -16,14 +16,16 @@ Use the [Releases page](https://github.com/salimsaidhemed/kafka-workbench/releas
 | macOS Intel | ZIP (extract and open KafkaWorkbench.app) | PKG (installs to Applications) |
 | Linux x86-64 | TAR.GZ (extract; run KafkaWorkbench/KafkaWorkbench) | DEB (install with sudo apt install ./kafka-workbench_VERSION_amd64.deb) |
 
-The packaged app bundles Python, Tcl/Tk and the native Kafka client; no separate Python install is needed. A graphical desktop and reachable Kafka broker are still required. The initial Linux build targets Ubuntu 22.04 or compatible systems (glibc 2.35 or newer); the DEB is for Debian/Ubuntu-compatible distributions. macOS builds target current macOS on their respective native runner architecture. Older OS versions, Windows/Linux ARM64 and RPM packaging are not included in this initial matrix. Windows executables/installers and macOS packages are not developer-signed/notarized, so OS trust warnings may occur. Do not disable security controls globally: verify the source and SHA-256 checksums before running. Signing can be configured later using the maintainer's own signing credentials.
+Version 1.2 migrates the desktop interface to PySide6, with a resizable session panel, event table and message inspector, a local record filter, native dialogs, and separate GUI-independent worker orchestration. Kafka topic and partition semantics are unchanged.
+
+The packaged app bundles Python, Qt 6 / PySide6 and the native Kafka client; no separate Python install is needed. A graphical desktop and reachable Kafka broker are still required. The initial Linux build targets Ubuntu 22.04 or compatible systems (glibc 2.35 or newer); the DEB is for Debian/Ubuntu-compatible distributions. macOS builds target current macOS on their respective native runner architecture. Older OS versions, Windows/Linux ARM64 and RPM packaging are not included in this initial matrix. Windows executables/installers and macOS packages are not developer-signed/notarized, so OS trust warnings may occur. Do not disable security controls globally: verify the source and SHA-256 checksums before running. Signing can be configured later using the maintainer's own signing credentials.
 
 ### CI/CD and pull requests
 
 1. Create a feature/fix branch from `main`, then open a PR.
-2. GitHub Actions executes Kafka unit tests, Linux GUI regression tests, and native PyInstaller packaged smoke tests. Every matrix leg generates portable and installer artifacts, retained for 14 days.
+2. GitHub Actions executes Kafka unit tests, Qt GUI regression tests on all target platforms, and native PyInstaller packaged smoke tests. Every matrix leg generates portable and installer artifacts, retained for 14 days.
 3. Review the Actions run, download the correct platform artifact, extract the outer artifact ZIP, and try the internal package against a disposable lab cluster. The maintainers merge after testing.
-4. Push a tag such as `v1.1.1` from the reviewed commit on `main`, matching `version.py`. The tag workflow verifies the version, reruns the matrix, verifies checksums, and creates a GitHub Release with all platform packages. Do not create the release manually before this job completes. A push to `main` builds artifacts but does not publish a release.
+4. Push a tag such as `v1.2.0` from the reviewed commit on `main`, matching `version.py`. The tag workflow verifies the version, reruns the matrix, verifies checksums, and creates a GitHub Release with all platform packages. Do not create the release manually before this job completes. A push to `main` builds artifacts but does not publish a release.
 
 To build locally from source, install Python 3.12, then:
 
@@ -42,30 +44,30 @@ The `dist/` directory contains the frozen app. The packaging scripts in `packagi
 - If OS security software blocks the file, verify the release and checksum first and review the warning with your administrator. Do not turn off security controls. The setup EXE remains an alternative.
 - CI validates the one-file EXE and the folder ZIP in separate clean paths before publishing Windows artifacts.
 
-See [engineering architecture and quality standards](docs/architecture.md) for future contributions.
+See [engineering architecture and quality standards](docs/architecture.md) for future contributions. PySide6 Essentials limits the runtime to the Qt modules needed by this application; frozen downloads are larger than the Tk version. No extra Python installation is needed for packaged builds.
 
-## Updating from v1.0
+## Updating from an earlier version
 
-Close all running instances. Extract the complete source release over the previous application folder, then relaunch as usual. For packaged versions install or extract the new package into its own folder; do not mix binaries from different releases. The existing virtual environment can be reused.
+Close all running instances. Extract the complete source release over the previous application folder, then relaunch as usual. For packaged versions install or extract the new package into its own folder; do not mix binaries from different releases. The existing virtual environment can be reused after installing the new requirements; source launchers do this automatically when Qt is absent. Do not mix the files of the earlier Tk build and the new Qt build.
 
-Version 1.1 prevents the producer message value field from collapsing on short windows or high-DPI displays. Scroll the Session panel to access the full-sized inline editor, or use the pinned **Edit message…** button to open a larger editor. Use **Use message** to apply the draft before sending it.
+The Qt session form scrolls instead of collapsing the producer message editor. Scroll the Session panel to access the full-sized inline editor, or use the pinned **Edit message…** button to open a larger editor. Use **Use message** to apply the draft before sending it.
 
 ## Quick start
 
-Requirements: Python 3.10+ with Tkinter, a graphical desktop, and network access to a Kafka cluster. The first launch installs `confluent-kafka` into a private virtual environment; it needs internet access to PyPI (or your approved Python package mirror). No Kafka server is installed by the app.
+Requirements: Python 3.10+, a graphical desktop, and network access to a Kafka cluster. The first launch installs `confluent-kafka` and `PySide6-Essentials` into a private virtual environment; it needs internet access to PyPI (or your approved Python package mirror). No Kafka server is installed by the app.
 
-**Windows:** extract the ZIP, then double-click `run.bat`. Install Python with Tcl/Tk enabled if needed.
+**Windows:** extract the ZIP, then double-click `run.bat`. Install Python 3.10+ if needed.
 
-**macOS:** install Python 3.10+ with Tk support (e.g. the python.org installer), open Terminal in the extracted folder, and run:
+**macOS:** install Python 3.10+ (e.g. the python.org installer), open Terminal in the extracted folder, and run:
 
 ```bash
 bash run.sh
 ```
 
-**Linux/Ubuntu/WSL:** if Python/Tk/venv is not installed:
+**Linux/Ubuntu/WSL:** if Python/venv is not installed:
 
 ```bash
-sudo apt install python3 python3-tk python3-venv
+sudo apt install python3 python3-venv libxcb-cursor0 libxkbcommon-x11-0 libgl1 libegl1
 bash run.sh
 ```
 
@@ -87,7 +89,7 @@ On Windows use `.venv\Scripts\python.exe` in place of `.venv/bin/python`.
 2. Select the connection's security protocol (PLAINTEXT is the default for a local lab). For TLS, select SSL or SASL_SSL; supply CA/certificate/key files and credentials if required.
 3. Click **Load topics** to discover visible existing topics and their partitions.
 4. Choose **Producer** or **Consumer**, the topic, and a partition. You can also type a topic or partition directly.
-5. Click **+ New instance** to open another independent application process. It starts with defaults and a unique client/group ID (connection secrets are not copied). You can repeat this as many times as your machine supports.
+5. Click **New instance** to open another independent application process. It starts with defaults and a unique client/group ID (connection secrets are not copied). You can repeat this as many times as your machine supports.
 
 The app never creates/deletes topics or changes topic configuration. It requires the appropriate Describe, Read, Write and group permissions. Idempotent publishing may additionally require cluster permissions depending on your broker's version and ACLs. Use an authorized lab topic and synthetic data; do not experiment with production consumer group IDs.
 
@@ -196,16 +198,16 @@ Pretend each producer represents a microservice in OpenShift. Use keys `api`, `p
 | Invalid partition | Load topics and check valid partition IDs, which start at zero. |
 | No received events | Confirm same topic and correct partition, wait for group assignment, then send a new record. Existing group commits may override Earliest. |
 | SASL/SSL error | Verify the correct listener port, mechanism, credentials, CA and advertised hostname. The app does not disable certificate/hostname verification. |
-| Tkinter missing | Install Python with Tcl/Tk or use `python3-tk` on Ubuntu. |
+| Qt platform plugin cannot initialize | Verify the Linux XCB/graphics dependencies, desktop session and architecture; use the supported Ubuntu/Debian package or a correctly configured graphical environment. |
 | WSL display unavailable | Use WSLg or launch from Windows directly and expose reachable Kafka listeners. |
 
 ## Scope and limitations
 
-- Native Python/Tkinter source remains available, plus native packages built by GitHub Actions. Platform builds are unsigned; check the Actions run and checksum before installation.
+- Native Python/PySide6 source remains available, plus native packages built by GitHub Actions. Platform builds are unsigned; check the Actions run and checksum before installation.
 - Real Kafka traffic only; no simulated broker and no hosting requirement. Credentials and displayed records are kept in process memory, not persisted by the app. Copy payload explicitly puts the selected value on your clipboard.
 - 500 most recent display records retained; key/value previews are capped at 65,536 bytes each. Non-UTF-8 data is displayed with replacement characters. The app sends only UTF-8 text/JSON, not arbitrary binary or Schema Registry-serialized Avro/Protobuf.
 - Supported security modes: PLAINTEXT (local isolated lab only), SSL, and SASL_SSL with PLAIN or SCRAM-SHA-256/512; optional PEM client certificate/private key. OAuth, Kerberos and SASL_PLAINTEXT are not included. No secrets are sent to a web service.
-- Unit tests validate transport logic using fake Kafka clients. GUI regression tests require a graphical desktop (CI uses Xvfb on Linux). The packaged smoke tests do not contact a broker. Real network end-to-end testing must still be performed on your machine, where the broker is accessible.
+- Unit tests validate transport logic using fake Kafka clients. GUI regression tests run on all native CI targets (Xvfb on Linux); Qt offscreen tests are useful for deterministic local checks. The packaged smoke tests instantiate the actual Qt window and libraries but do not contact a broker. Real network end-to-end testing must still be performed on your machine, where the broker is accessible.
 
 Run the included offline tests:
 
@@ -217,4 +219,4 @@ See the [Confluent Python client documentation](https://docs.confluent.io/platfo
 
 ## License
 
-MIT; see [LICENSE](LICENSE). Packaged third-party components keep their own licenses.
+MIT; see [LICENSE](LICENSE). Packaged third-party components retain their own licenses. See [Qt distribution and rebuilding notice](licenses/Qt-notice.md) and the bundled GPL/LGPL texts. Review the exact binary inventory and licensing before a public release.

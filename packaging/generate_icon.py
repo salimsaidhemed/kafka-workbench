@@ -34,7 +34,7 @@ def main():
     master.save(OUT/"kafka-workbench.ico",sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
     master.save(OUT/"kafka-workbench.icns")
     master.resize((256,256),Image.Resampling.LANCZOS).save(OUT/"kafka-workbench.png")
-    # Tk window icons work in source and packaged mode; include only a small PNG.
+    # Qt window icons work in source and packaged mode; include only a small PNG.
     buffer=io.BytesIO()
     master.resize((64,64),Image.Resampling.LANCZOS).save(buffer,format="PNG")
     encoded=base64.b64encode(buffer.getvalue()).decode("ascii")
