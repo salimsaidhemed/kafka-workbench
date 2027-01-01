@@ -19,7 +19,7 @@ from session_controller import SessionController, EventKind
 from version import APP_VERSION
 from workbench_ui.session import ConnectionView, SessionView, plain_label
 from workbench_ui.records import RecordsView, short
-from workbench_ui.dialogs import MessageDialog, SecurityDialog
+from workbench_ui.dialogs import MessageDialog, SecurityDialog, CreateTopicDialog
 
 APP_NAME = "Kafka Workbench"
 
@@ -94,6 +94,7 @@ class Workbench(QMainWindow):
         self.connection_view.changed.connect(self.invalidate_metadata)
         self.connection_view.security_requested.connect(self.edit_security)
         self.connection_view.metadata_requested.connect(self.load_topics)
+        self.connection_view.create_topic_requested.connect(self.create_topic)
         self.session.send_requested.connect(self.send)
         self.session.start_requested.connect(self.start_consumer)
         self.session.stop_requested.connect(self.stop_consumer)
@@ -116,6 +117,10 @@ class Workbench(QMainWindow):
         menu.addSeparator()
         close=QAction("Close window",self); close.setShortcut(QKeySequence.StandardKey.Close)
         close.triggered.connect(self.close); menu.addAction(close)
+        topic_menu=self.menuBar().addMenu("&Topics")
+        self.create_action=QAction("Create topic…",self)
+        self.create_action.triggered.connect(self.create_topic)
+        topic_menu.addAction(self.create_action)
         help_menu=self.menuBar().addMenu("&Help")
         about=QAction("About Kafka Workbench",self)
         about.setMenuRole(QAction.MenuRole.AboutRole)
@@ -126,6 +131,8 @@ class Workbench(QMainWindow):
     def sync_actions(self):
         if hasattr(self,"edit_action"):
             self.edit_action.setEnabled(self.session.producing and not self.controller.busy and not self.closing)
+        if hasattr(self,"create_action"):
+            self.create_action.setEnabled(not self.controller.busy and not self.closing)
 
     def set_status(self, message):
         if not str(message).startswith("Error ·"):
@@ -207,6 +214,46 @@ class Workbench(QMainWindow):
             self.set_busy("metadata")
             self.set_status("Connecting to bootstrap server · requesting topic metadata…")
 
+    def create_topic(self):
+        if self.controller.busy or self.closing:
+            return
+        try:
+            connection = self.connection()
+        except Exception as exc:
+            self.notify(APP_NAME, self.security.redact(exc), True)
+            return
+        dialog = CreateTopicDialog(connection, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.spec is None:
+            return
+        spec = dialog.spec
+        if not self.plaintext_allowed(connection, "Create this topic"):
+            return
+        if not self.confirm("Confirm Kafka topic creation",
+                f"Create topic '{spec.name}' on {connection.bootstrap}?\n"
+                f"Security: {connection.security.protocol}\n"
+                f"Partitions: {spec.partitions}\n"
+                f"Replication factor: {spec.replication_factor}\n\n"
+                "This changes the selected cluster. Ensure you are authorized. Existing topics will not be modified."):
+            return
+        if self.controller.create_topic(connection, spec):
+            self.set_busy("create_topic")
+            self.set_status(f"Creating topic '{spec.name}' · waiting for broker confirmation…")
+
+    def apply_topic_created(self, result):
+        metadata = result.metadata
+        if metadata is not None:
+            self.session.set_metadata(metadata)
+            self.connection_view.summary.setText(
+                f"Connected · {len(metadata)} visible topic(s) · select or type a topic")
+        else:
+            self.connection_view.summary.setText("Topic creation confirmed · metadata refresh unavailable")
+        if result.ready:
+            self.session.select_new_topic(result.spec.name)
+            self.set_status(f"Created '{result.spec.name}' · {result.spec.partitions} partitions visible · selected")
+        else:
+            self.set_status(f"Broker confirmed creation of '{result.spec.name}'; partitions not yet verified. "
+                            "Load topics to refresh metadata (do not create again).")
+
     def send(self):
         if self.controller.busy or not self.session.producing:
             return
@@ -257,6 +304,8 @@ class Workbench(QMainWindow):
                 self.session.set_metadata(event.value)
                 self.connection_view.summary.setText(f"Connected · {len(event.value)} visible topic(s) · select or type a topic")
                 self.set_status("Topic metadata retrieved. No topics were created or changed.")
+            elif event.kind==EventKind.TOPIC_CREATED:
+                self.apply_topic_created(event.value)
             elif event.kind==EventKind.STATUS:
                 self.set_status(event.value)
             elif event.kind==EventKind.ASSIGNMENT:
@@ -298,6 +347,10 @@ class Workbench(QMainWindow):
         if self.controller.busy=="send" and not self.confirm("Message delivery in progress",
                      "Closing now may leave the delivery status unknown. Close anyway?"):
             event.ignore(); return
+        if self.controller.busy=="create_topic" and not self.confirm(
+                "Topic creation in progress",
+                "Closing now may leave the topic creation outcome unknown. Check the cluster before retrying. Close anyway?"):
+            event.ignore(); return
         self.controller.close()
         self.timer.stop()
         event.accept()
@@ -312,13 +365,16 @@ class Workbench(QMainWindow):
 def smoke_test():
     """Initialize actual Qt platform plugin/widgets and librdkafka; no network."""
     import confluent_kafka
+    from confluent_kafka.admin import AdminClient, NewTopic
     assert confluent_kafka.libversion()[0]
+    assert AdminClient and NewTopic("workbench-smoke", num_partitions=3, replication_factor=1)
     app=create_application([APP_NAME])
     window=Workbench()
     window.resize(900, 520); window.show()
     app.processEvents()
     assert window.session.payload.height() >= window.session.payload.minimumHeight()
     assert window.session.send.isVisible()
+    assert window.connection_view.create_topic.isVisible()
     assert not window.windowIcon().isNull()
     window.close(); app.processEvents()
     return 0

@@ -8,7 +8,8 @@ from PySide6.QtWidgets import QDialog
 from app import Workbench, create_application
 from kafka_client import Record, AUTO_PARTITION, ALL_PARTITIONS, OFFSET_SPECIFIC
 from session_controller import SessionController
-from workbench_ui.dialogs import MessageDialog
+from workbench_ui.dialogs import MessageDialog, CreateTopicDialog
+from topic_admin import TopicSpec, TopicCreationResult, TopicCreationUnknown
 from workbench_ui.records import DISPLAY_LIMIT
 
 class GUIRegressionTests(unittest.TestCase):
@@ -126,6 +127,91 @@ class GUIRegressionTests(unittest.TestCase):
             self.window.load_topics()
         confirm.assert_called_once()
         self.assertFalse(self.controller.busy)
+
+    def test_new_dialog_defaults_validation_and_cancellation(self):
+        dialog=CreateTopicDialog(self.window.connection(),self.window)
+        self.assertEqual(dialog.partition_count.value(),3)
+        self.assertEqual(dialog.replication_factor.value(),1)
+        dialog.name.setText("__internal")
+        dialog.review()
+        self.assertIsNone(dialog.spec)
+        self.assertTrue(dialog.error.text())
+        creator=Mock()
+        self.controller.topic_creator=creator
+        with patch.object(CreateTopicDialog,"exec",new=lambda dialog: QDialog.DialogCode.Rejected), \
+                patch.object(self.window,"confirm") as confirm:
+            self.window.connection_view.create_topic.click()
+        confirm.assert_not_called()
+        creator.assert_not_called()
+
+    def test_creation_confirmation_denied_never_submits(self):
+        self.controller.topic_creator=Mock()
+        with patch.object(CreateTopicDialog,"exec",new=self._approve_dialog_unbound), \
+                patch.object(self.window,"confirm",return_value=False) as confirm:
+            self.window.create_topic()
+        confirm.assert_called_once()
+        text=confirm.call_args.args[1]
+        self.assertIn("localhost:9092",text)
+        self.assertIn("partitions.demo",text)
+        self.controller.topic_creator.assert_not_called()
+
+    @staticmethod
+    def _approve_dialog_unbound(dialog):
+        dialog.name.setText("partitions.demo")
+        dialog.review()
+        return dialog.result()
+
+    def test_create_topic_refreshes_and_selects_observed_partitions(self):
+        spec=TopicSpec("partitions.demo")
+        result=TopicCreationResult(spec,(("partitions.demo",(0,1,2)),))
+        self.controller.topic_creator=Mock(return_value=result)
+        self.window.session.partition.setEditText("99")
+        with patch.object(CreateTopicDialog,"exec",new=self._approve_dialog_unbound), \
+                patch.object(self.window,"confirm",return_value=True):
+            self.window.create_topic()
+        self.assertFalse(self.window.connection_view.create_topic.isEnabled())
+        self.wait_idle()
+        self.controller.topic_creator.assert_called_once()
+        self.assertTrue(self.window.connection_view.create_topic.isEnabled())
+        self.assertEqual(self.window.session.topic.currentText(),spec.name)
+        self.assertEqual(self.window.session.partition.currentText(),AUTO_PARTITION)
+        self.assertEqual(self.window.session.partition.count(),4)
+        self.assertIn("Created",self.window.status_label.text())
+        # Newly created topic is immediately usable in the existing producer.
+        self.window.send()
+        self.wait_idle()
+        self.assertEqual(self.producer.send.call_args.args[1],spec.name)
+
+    def test_confirmation_does_not_invent_missing_metadata(self):
+        spec=TopicSpec("partitions.demo")
+        self.controller.topic_creator=Mock(return_value=TopicCreationResult(spec,(("other",(0,)),)))
+        with patch.object(CreateTopicDialog,"exec",new=self._approve_dialog_unbound), \
+                patch.object(self.window,"confirm",return_value=True):
+            self.window.create_topic()
+        self.wait_idle()
+        self.assertNotEqual(self.window.session.topic.currentText(),spec.name)
+        self.assertNotIn(spec.name,self.window.session.metadata)
+        self.assertIn("Broker confirmed",self.window.status_label.text())
+        self.assertIn("Load topics",self.window.status_label.text())
+
+    def test_uncertain_topic_creation_does_not_retry(self):
+        self.controller.topic_creator=Mock(side_effect=TopicCreationUnknown("Creation outcome uncertain. Load topics before retry."))
+        with patch.object(CreateTopicDialog,"exec",new=self._approve_dialog_unbound), \
+                patch.object(self.window,"confirm",return_value=True):
+            self.window.create_topic()
+        self.wait_idle()
+        self.controller.topic_creator.assert_called_once()
+        self.assertTrue(self.window.error_details.isVisible())
+        self.assertIn("uncertain",self.window.last_error)
+
+    def test_remote_plaintext_creation_declined_before_write(self):
+        self.window.connection_view.bootstrap.setText("broker.example:9092")
+        self.controller.topic_creator=Mock()
+        with patch.object(CreateTopicDialog,"exec",new=self._approve_dialog_unbound), \
+                patch.object(self.window,"confirm",return_value=False) as confirm:
+            self.window.create_topic()
+        self.assertIn("Unencrypted",confirm.call_args.args[0])
+        self.controller.topic_creator.assert_not_called()
 
 if __name__=="__main__":
     unittest.main()

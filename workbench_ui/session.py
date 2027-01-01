@@ -58,6 +58,7 @@ class ConnectionView(QGroupBox):
     changed = Signal()
     security_requested = Signal()
     metadata_requested = Signal()
+    create_topic_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__("Connection", parent)
@@ -69,19 +70,23 @@ class ConnectionView(QGroupBox):
         self.bootstrap.setPlaceholderText("broker.example:9092")
         self.security = QPushButton("Security: PLAINTEXT")
         self.load = QPushButton("Load topics")
+        self.create_topic = QPushButton("Create topic…")
+        self.create_topic.setAccessibleName("Create a Kafka topic")
+        self.create_topic.setToolTip("Explicitly create a new topic on the configured cluster")
         primary_button(self.load)
         self.load.setToolTip("Discover visible existing topics and partitions without changing the cluster")
         row.addWidget(label); row.addWidget(self.bootstrap, 1)
-        row.addWidget(self.security); row.addWidget(self.load)
+        row.addWidget(self.security); row.addWidget(self.load); row.addWidget(self.create_topic)
         layout.addLayout(row)
         self.summary = plain_label("Topics not loaded · enter a topic or load metadata")
         layout.addWidget(self.summary)
         self.bootstrap.textChanged.connect(self.changed)
         self.security.clicked.connect(self.security_requested)
         self.load.clicked.connect(self.metadata_requested)
+        self.create_topic.clicked.connect(self.create_topic_requested)
 
     def set_busy(self, busy):
-        for field in (self.bootstrap, self.security, self.load):
+        for field in (self.bootstrap, self.security, self.load, self.create_topic):
             field.setEnabled(not busy)
 
 class SessionView(QWidget):
@@ -197,6 +202,11 @@ class SessionView(QWidget):
         self.metadata = metadata
         current = self.topic.currentText()
         replace_choices(self.topic, metadata, current)
+        self.refresh_partitions()
+
+    def select_new_topic(self, topic):
+        self.topic.setEditText(topic)
+        self.partition.setEditText(AUTO_PARTITION if self.producing else ALL_PARTITIONS)
         self.refresh_partitions()
 
     def refresh_partitions(self, *_):
