@@ -1,0 +1,4 @@
+-r requirements.txt
+# Direct build/runtime pins for CI; Python 3.12 is selected on each native runner.
+confluent-kafka==2.16.0
+PyInstaller==6.22.3
