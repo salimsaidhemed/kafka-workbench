@@ -3,8 +3,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QFormLayout,
     QLabel, QLineEdit, QCheckBox, QComboBox, QPushButton, QFileDialog, QDialogButtonBox,
-    QPlainTextEdit, QMessageBox)
-from kafka_client import Security
+    QPlainTextEdit, QMessageBox, QSpinBox)
+from kafka_client import Security, ValidationError
+from topic_admin import TopicSpec, MAX_PARTITIONS, MAX_REPLICATION_FACTOR
 from .session import combo, plain_label
 
 class MessageDialog(QDialog):
@@ -74,4 +75,57 @@ class SecurityDialog(QDialog):
             QMessageBox.warning(self,"Connection security",security.redact(exc))
             return
         self.result_security=security
+        self.accept()
+
+class CreateTopicDialog(QDialog):
+    """Gather a draft; the main window separately confirms the cluster write."""
+    def __init__(self, connection, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Create Kafka topic")
+        self.resize(490, 300)
+        self.spec = None
+        layout = QVBoxLayout(self)
+        layout.addWidget(plain_label("Create a new topic on the selected cluster. Existing topics are not changed."))
+        target = plain_label(f"Bootstrap: {connection.bootstrap}\nSecurity: {connection.security.protocol}")
+        target.setAccessibleName("Target Kafka cluster")
+        layout.addWidget(target)
+        form = QFormLayout()
+        self.name = QLineEdit()
+        self.name.setAccessibleName("Topic name")
+        self.name.setMaxLength(249)
+        self.name.setPlaceholderText("e.g. partitions.demo")
+        self.partition_count = QSpinBox()
+        self.partition_count.setAccessibleName("Partition count")
+        self.partition_count.setRange(1, MAX_PARTITIONS)
+        self.partition_count.setValue(3)
+        self.replication_factor = QSpinBox()
+        self.replication_factor.setAccessibleName("Replication factor")
+        self.replication_factor.setRange(1, MAX_REPLICATION_FACTOR)
+        self.replication_factor.setValue(1)
+        form.addRow("&Topic name", self.name)
+        form.addRow("&Partitions", self.partition_count)
+        form.addRow("&Replication factor", self.replication_factor)
+        layout.addLayout(form)
+        layout.addWidget(plain_label("A single-broker lab requires replication factor 1. The broker may enforce additional limits and permissions."))
+        self.error = plain_label()
+        self.error.setAccessibleName("Topic validation error")
+        layout.addWidget(self.error)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        review = buttons.addButton("Review creation", QDialogButtonBox.ButtonRole.AcceptRole)
+        review.setDefault(False)
+        review.setAutoDefault(False)
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setDefault(True)
+        buttons.accepted.connect(self.review)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.name.setFocus()
+
+    def review(self):
+        try:
+            self.spec = TopicSpec(self.name.text(), self.partition_count.value(),
+                                  self.replication_factor.value())
+        except ValidationError as exc:
+            self.error.setText(str(exc))
+            self.name.setFocus()
+            return
         self.accept()

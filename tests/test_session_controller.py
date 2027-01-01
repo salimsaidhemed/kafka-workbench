@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock
 from kafka_client import Connection, ConsumerOptions, Record, Security
 from session_controller import SessionController, EventKind
+from topic_admin import TopicSpec, TopicCreationResult
 
 class ControllerTests(unittest.TestCase):
     def setUp(self):
@@ -80,3 +81,23 @@ class ControllerTests(unittest.TestCase):
         error=next(e.value for e in events if e.kind==EventKind.ERROR)
         self.assertNotIn("hidden-password",error)
         self.assertIn("[redacted]",error)
+
+    def test_topic_creation_runs_on_worker_and_serializes_operations(self):
+        spec = TopicSpec("demo",3,1)
+        result = TopicCreationResult(spec,(("demo",(0,1,2)),))
+        main = threading.get_ident()
+        seen=[]
+        def create(connection, request, cancel):
+            seen.append((threading.get_ident(), connection, request, cancel))
+            return result
+        self.controller.topic_creator=create
+        self.assertTrue(self.controller.create_topic(self.connection,spec))
+        self.assertFalse(self.controller.load_topics(self.connection))
+        self.assertFalse(self.controller.create_topic(self.connection,spec))
+        events=self.finish()
+        self.assertNotEqual(seen[0][0], main)
+        self.assertEqual(seen[0][1:3], (self.connection,spec))
+        self.assertIs(seen[0][3], self.controller.shutdown)
+        self.assertEqual(events[0].kind, EventKind.TOPIC_CREATED)
+        self.assertEqual(events[0].value, result)
+        self.assertEqual(events[-1].kind, EventKind.DONE)

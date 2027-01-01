@@ -16,7 +16,7 @@ Use the [Releases page](https://github.com/salimsaidhemed/kafka-workbench/releas
 | macOS Intel | ZIP (extract and open KafkaWorkbench.app) | PKG (installs to Applications) |
 | Linux x86-64 | TAR.GZ (extract; run KafkaWorkbench/KafkaWorkbench) | DEB (install with sudo apt install ./kafka-workbench_VERSION_amd64.deb) |
 
-Version 1.2 migrates the desktop interface to PySide6, with a resizable session panel, event table and message inspector, a local record filter, native dialogs, and separate GUI-independent worker orchestration. Kafka topic and partition semantics are unchanged.
+Version 1.2 migrates the desktop interface to PySide6, with a resizable session panel, event table and message inspector, a local record filter, native dialogs, and separate GUI-independent worker orchestration. Kafka topic and partition semantics are unchanged. Version 1.3 adds explicit topic creation; existing messaging workflows remain unchanged.
 
 The packaged app bundles Python, Qt 6 / PySide6 and the native Kafka client; no separate Python install is needed. A graphical desktop and reachable Kafka broker are still required. The initial Linux build targets Ubuntu 22.04 or compatible systems (glibc 2.35 or newer); the DEB is for Debian/Ubuntu-compatible distributions. macOS builds target current macOS on their respective native runner architecture. Older OS versions, Windows/Linux ARM64 and RPM packaging are not included in this initial matrix. Windows executables/installers and macOS packages are not developer-signed/notarized, so OS trust warnings may occur. Do not disable security controls globally: verify the source and SHA-256 checksums before running. Signing can be configured later using the maintainer's own signing credentials.
 
@@ -25,7 +25,7 @@ The packaged app bundles Python, Qt 6 / PySide6 and the native Kafka client; no 
 1. Create a feature/fix branch from `main`, then open a PR.
 2. GitHub Actions executes Kafka unit tests, Qt GUI regression tests on all target platforms, and native PyInstaller packaged smoke tests. Every matrix leg generates portable and installer artifacts, retained for 14 days.
 3. Review the Actions run, download the correct platform artifact, extract the outer artifact ZIP, and try the internal package against a disposable lab cluster. The maintainers merge after testing.
-4. Push a tag such as `v1.2.0` from the reviewed commit on `main`, matching `version.py`. The tag workflow verifies the version, reruns the matrix, verifies checksums, and creates a GitHub Release with all platform packages. Do not create the release manually before this job completes. A push to `main` builds artifacts but does not publish a release.
+4. Push a tag such as `v1.3.0` from the reviewed commit on `main`, matching `version.py`. The tag workflow verifies the version, reruns the matrix, verifies checksums, and creates a GitHub Release with all platform packages. Do not create the release manually before this job completes. A push to `main` builds artifacts but does not publish a release.
 
 To build locally from source, install Python 3.12, then:
 
@@ -91,7 +91,17 @@ On Windows use `.venv\Scripts\python.exe` in place of `.venv/bin/python`.
 4. Choose **Producer** or **Consumer**, the topic, and a partition. You can also type a topic or partition directly.
 5. Click **New instance** to open another independent application process. It starts with defaults and a unique client/group ID (connection secrets are not copied). You can repeat this as many times as your machine supports.
 
-The app never creates/deletes topics or changes topic configuration. It requires the appropriate Describe, Read, Write and group permissions. Idempotent publishing may additionally require cluster permissions depending on your broker's version and ACLs. Use an authorized lab topic and synthetic data; do not experiment with production consumer group IDs.
+The app never creates topics implicitly. The explicit Create topic operation requires appropriate Create and Describe permissions; producer and consumer operations require Describe, Read, Write and group permissions as appropriate. Topic deletion and changes to existing topics are not supported. Idempotent publishing may additionally require cluster permissions depending on your broker's version and ACLs. Use an authorized lab topic and synthetic data; do not experiment with production consumer group IDs.
+
+### Create a topic (v1.3+)
+
+1. Select the authorized cluster and security settings. Click **Create topic…** next to Load topics, or open **Topics → Create topic…**.
+2. Enter a new topic name (for example `partitions.demo`), partition count (default 3) and replication factor (default 1). A single-broker lab requires replication factor 1; replication factors above the number of brokers reported by metadata are rejected. The learning UI accepts 1–10,000 partitions; broker-specific limits may be lower.
+3. Click **Review creation**, verify the bootstrap address, protocol and topic configuration, and explicitly confirm. For a non-loopback plaintext listener, approve only if it is an authorized isolated lab.
+4. Workbench creates exactly one topic using the Kafka AdminClient. A confirmed response triggers a separate metadata refresh. If the requested partitions are visible, the new topic is selected with automatic producer routing or all-partitions consumer mode. You can then explicitly select a specific partition.
+5. If the creation is confirmed but metadata is not yet visible, click **Load topics** to recheck. If creation times out with an uncertain result, also load topics and verify the actual broker state before deciding whether to retry. Existing topics are not changed, and an ambiguous request is never resubmitted by Workbench.
+
+The AdminClient requires appropriate Create authorization (topic or cluster as supported by the broker) and Describe authorization to discover the result. Creating a topic does not publish any messages, mutate a consumer group, or persist credentials. The connection and session settings are temporarily locked while the background request runs. Closing during creation can leave the outcome unknown; the broker may still complete an in-flight request.
 
 ### Producer
 
@@ -121,7 +131,7 @@ Click **Start consumer** and watch the assignment status. **Stop** closes the co
 
 ## Practice lab 1 — Partitions
 
-Use your existing `infra.events` topic (three partitions), or create a separate dedicated practice topic. If your local Docker container is called `kafka-lab`:
+Use your existing `infra.events` topic (three partitions), or create a dedicated `partitions.demo` topic using **Create topic…** (three partitions, replication factor 1 on a single-broker lab). If using an earlier release or the CLI, and your Docker container is called `kafka-lab`:
 
 ```bash
 docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh \
@@ -129,7 +139,7 @@ docker exec kafka-lab /opt/kafka/bin/kafka-topics.sh \
   --topic partitions.demo --partitions 3 --replication-factor 1
 ```
 
-Use the command appropriate to your installation if you have a different container/image. The topic will be created only by that explicit command, not by the GUI.
+Use the command appropriate to your installation if you have a different container/image. The topic is created only by one of these explicit actions, never by merely selecting an unknown topic or sending a message.
 
 1. Open a producer window. Load topics. Select `partitions.demo`.
 2. Open three consumer windows and select Consumer, same topic, but individual partitions 0, 1 and 2. Start each at Earliest. Leave committing disabled.
@@ -207,7 +217,7 @@ Pretend each producer represents a microservice in OpenShift. Use keys `api`, `p
 - Real Kafka traffic only; no simulated broker and no hosting requirement. Credentials and displayed records are kept in process memory, not persisted by the app. Copy payload explicitly puts the selected value on your clipboard.
 - 500 most recent display records retained; key/value previews are capped at 65,536 bytes each. Non-UTF-8 data is displayed with replacement characters. The app sends only UTF-8 text/JSON, not arbitrary binary or Schema Registry-serialized Avro/Protobuf.
 - Supported security modes: PLAINTEXT (local isolated lab only), SSL, and SASL_SSL with PLAIN or SCRAM-SHA-256/512; optional PEM client certificate/private key. OAuth, Kerberos and SASL_PLAINTEXT are not included. No secrets are sent to a web service.
-- Unit tests validate transport logic using fake Kafka clients. GUI regression tests run on all native CI targets (Xvfb on Linux); Qt offscreen tests are useful for deterministic local checks. The packaged smoke tests instantiate the actual Qt window and libraries but do not contact a broker. Real network end-to-end testing must still be performed on your machine, where the broker is accessible.
+- Unit tests validate transport logic using fake Kafka clients. GUI regression tests run on all native CI targets (Xvfb on Linux); Qt offscreen tests are useful for deterministic local checks. The packaged smoke tests instantiate the actual Qt window and libraries but do not contact a broker. The Linux CI job also runs an opt-in live topic creation, metadata, produce and consume test against a disposable single-broker Kafka container bound to loopback. Real network end-to-end testing must still be performed on your machine, where the broker is accessible.
 
 Run the included offline tests:
 

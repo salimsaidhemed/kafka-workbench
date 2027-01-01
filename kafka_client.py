@@ -213,7 +213,7 @@ def fetch_metadata(connection: Connection, kafka: Any = None) -> dict[str, list[
 
 def ensure_topic(metadata: dict[str, list[int]], topic: str, partition: int | None) -> None:
     if topic not in metadata:
-        raise ValidationError(f"Topic '{topic}' is not visible to this client. Create it beforehand or check Describe authorization. This app never creates topics.")
+        raise ValidationError(f"Topic '{topic}' is not visible to this client. Create it explicitly via Create topic or check Describe authorization. Producer/consumer sessions never create topics implicitly.")
     if partition is not None and partition not in metadata[topic]:
         raise ValidationError(f"Partition {partition} does not exist on {topic}; available partitions: {', '.join(map(str, metadata[topic]))}.")
 

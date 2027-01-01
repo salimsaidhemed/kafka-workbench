@@ -61,6 +61,7 @@ jobs:
           python -m unittest discover -s tests -p "test_packaging.py" -v
           python -m unittest discover -s tests -p "test_runtime.py" -v
           python -m unittest discover -s tests -p "test_session_controller.py" -v
+          python -m unittest discover -s tests -p "test_topic_admin.py" -v
       - name: Linux graphical test dependencies
         if: runner.os == 'Linux'
         run: |
@@ -72,6 +73,30 @@ jobs:
       - name: Test Qt GUI on Windows and macOS
         if: runner.os != 'Linux'
         run: python -m unittest discover -s tests -p "test_gui.py" -v
+      - name: Live topic administration smoke test (disposable Kafka)
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        shell: bash
+        env:
+          WORKBENCH_LIVE_BROKER: '127.0.0.1:9092'
+        run: |
+          set -euo pipefail
+          name="workbench-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run --detach --rm --name "$name" --publish 127.0.0.1:9092:9092 apache/kafka:4.1.2
+          trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+          ready=false
+          for i in $(seq 1 25); do
+            if timeout 6s docker exec "$name" /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != true ]]; then
+            docker logs --tail 60 "$name"
+            exit 1
+          fi
+          python -m unittest discover -s tests -p "integration_topic_admin.py" -v
       - name: Freeze desktop app
         run: python packaging/build.py
       - name: Smoke test frozen Windows app

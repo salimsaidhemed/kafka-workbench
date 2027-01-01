@@ -8,10 +8,12 @@ from threading import Event, Thread
 from typing import Callable, Any
 from kafka_client import (Connection, ConsumerOptions, ProducerSession, ConsumerSession,
                           Security, encode_message, fetch_metadata)
+from topic_admin import TopicSpec, create_topic
 
 class EventKind(str, Enum):
     RECORD = "record"
     METADATA = "metadata"
+    TOPIC_CREATED = "topic_created"
     STATUS = "status"
     ASSIGNMENT = "assignment"
     ERROR = "error"
@@ -28,11 +30,12 @@ class SessionController:
     The presentation thread owns busy state and drains the bounded queue.
     Kafka clients and potentially expensive encoding run on the worker.
     """
-    def __init__(self, instance: str, producer=None, consumer=None, metadata_loader=None):
+    def __init__(self, instance: str, producer=None, consumer=None, metadata_loader=None, topic_creator=None):
         self.instance = instance
         self.producer = producer if producer is not None else ProducerSession()
         self.consumer = consumer if consumer is not None else ConsumerSession()
         self.metadata_loader = metadata_loader or fetch_metadata
+        self.topic_creator = topic_creator or create_topic
         self.events: Queue[SessionEvent] = Queue(maxsize=600)
         self.shutdown = Event()
         self.cancel: Event | None = None
@@ -66,6 +69,14 @@ class SessionController:
     def load_topics(self, connection: Connection) -> bool:
         return self.start("metadata", lambda: self.post(EventKind.METADATA, self.metadata_loader(connection)),
                           connection.security)
+
+    def create_topic(self, connection: Connection, spec: TopicSpec) -> bool:
+        # The GUI has explicitly confirmed the target; no other operation calls
+        # this method. Shutdown can prevent submission before dispatch.
+        def action():
+            result = self.topic_creator(connection, spec, self.shutdown)
+            self.post(EventKind.TOPIC_CREATED, result)
+        return self.start("create_topic", action, connection.security)
 
     def send(self, connection: Connection, topic: str, partition: int | None,
              key: str, value: str, json_mode: bool) -> bool:
