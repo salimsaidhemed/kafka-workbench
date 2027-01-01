@@ -1,4 +1,4 @@
-"""Desktop entrypoint: collect safe local startup diagnostics even if Tk import fails."""
+"""Desktop entrypoint: collect safe local startup diagnostics even if Qt import fails."""
 from __future__ import annotations
 
 import sys

@@ -19,8 +19,8 @@ def collect_notices() -> Path:
     target.mkdir(parents=True, exist_ok=True)
     index = ["Third-party components used during packaging.",
              "Included license files are copied from installed distributions.",
-             f"CPython {platform.python_version()}, Tcl/Tk, librdkafka and dependencies.",
-             "Upstream sources: https://python.org/ https://www.tcl.tk/ https://github.com/confluentinc/librdkafka",
+             f"CPython {platform.python_version()}, Qt/PySide6, Shiboken6, librdkafka and dependencies.",
+             "Upstream sources: https://python.org/ https://www.qt.io/ https://github.com/confluentinc/librdkafka",
              ""]
     for dist in sorted(distributions(), key=lambda d: (d.metadata.get("Name") or "").lower()):
         name = dist.metadata.get("Name", "unknown")
@@ -38,14 +38,6 @@ def collect_notices() -> Path:
         if candidate.is_file():
             shutil.copyfile(candidate, target / "Python-LICENSE.txt")
             break
-    # Tcl and Tk license.terms files are available in many Python distributions.
-    import tkinter
-    tcl = tkinter.Tcl()
-    tcl_path = Path(tcl.eval("info library"))
-    candidates = [tcl_path / "license.terms", *tcl_path.parent.glob("tk*/license.terms")]
-    for candidate in candidates:
-        if candidate.is_file():
-            shutil.copyfile(candidate, target / f"{candidate.parent.name}-license.terms")
     (target / "INDEX.txt").write_text("\n".join(index)+"\n", encoding="utf-8")
     return target
 
@@ -55,7 +47,9 @@ def main():
     subprocess.run([sys.executable,"packaging/generate_icon.py"],cwd=ROOT,check=True)
     args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed",
             "--additional-hooks-dir", "packaging/hooks",
-            "--add-data", "LICENSE:licenses", "--add-data", "README.md:docs",
+            "--add-data", "LICENSE:licenses", "--add-data", "licenses:licenses",
+            "--add-data", "README.md:docs", "--add-data", "docs/architecture.md:docs",
+            "--exclude-module", "tkinter",
             "--add-data", f"{notices.relative_to(ROOT).as_posix()}:licenses/third-party"]
     if sys.platform == "win32":
         args += ["--icon","build/branding/kafka-workbench.ico"]

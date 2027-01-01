@@ -1,4 +1,4 @@
-"""Application lifetime helpers independent of Tk and Kafka."""
+"""Application lifetime helpers independent of Qt and Kafka."""
 from __future__ import annotations
 
 import os
