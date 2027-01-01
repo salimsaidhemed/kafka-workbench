@@ -14,7 +14,7 @@ class PackagingTests(unittest.TestCase):
         with patch.object(sys, "frozen", False, create=True):
             command,cwd,env=app.instance_command()
         self.assertEqual(command[0],sys.executable)
-        self.assertEqual(Path(command[1]).name,"app.py")
+        self.assertEqual(Path(command[1]).name,"launcher.py")
         self.assertEqual(Path(cwd),Path(command[1]).parent)
         self.assertEqual(env,os.environ.copy())
 

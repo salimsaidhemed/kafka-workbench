@@ -22,6 +22,8 @@ from kafka_client import (Connection, Security, ConsumerOptions, ProducerSession
 
 APP_NAME = "Kafka Workbench"
 from version import APP_VERSION
+from branding import ICON_PNG_BASE64
+from runtime import instance_command
 BG = "#eef3f1"
 PAPER = "#ffffff"
 INK = "#18372e"
@@ -133,6 +135,8 @@ class Workbench:
         root.geometry(f"{width}x{height}")
         root.minsize(min(890, width), min(520, height))
         style_app(root)
+        self.app_icon=tk.PhotoImage(master=root,data=ICON_PNG_BASE64)
+        root.iconphoto(True,self.app_icon)
         self.events: queue.Queue = queue.Queue(maxsize=600)
         self.shutdown = threading.Event()
         self.stop_event: threading.Event | None = None
@@ -168,6 +172,7 @@ class Workbench:
         self.detail_title = tk.StringVar(value="Select a message to inspect its key and payload")
         self.lockable = []
         self._build()
+        self._build_menu()
         self._building = False
         self.bootstrap.trace_add("write", lambda *_: self.invalidate_metadata())
         self.topic.trace_add("write", lambda *_: self.refresh_partition_choices())
@@ -186,14 +191,8 @@ class Workbench:
         header = tk.Frame(r, bg=DARK, height=70)
         header.grid(row=0,column=0,sticky="ew")
         header.columnconfigure(1,weight=1)
-        # A compact graphic for Kafka's partition log, rendered with native Tk widgets.
-        mark = tk.Canvas(header,width=43,height=43,bg=DARK,highlightthickness=0)
-        mark.grid(row=0,column=0,padx=(18,11),pady=14)
-        mark.create_rectangle(1,1,42,42,fill="#b1e6c6",outline="")
-        for y in (11,21,31):
-            mark.create_line(11,y,32,y,fill=DARK,width=2)
-            for x in (11,21,32):
-                mark.create_oval(x-3,y-3,x+3,y+3,fill=DARK,outline="")
+        mark=tk.Label(header,image=self.app_icon,bg=DARK,borderwidth=0)
+        mark.grid(row=0,column=0,padx=(12,8),pady=3)
         branding=tk.Frame(header,bg=DARK)
         branding.grid(row=0,column=1,sticky="w")
         tk.Label(branding,text=APP_NAME,bg=DARK,fg="#f0fff7",font=("TkDefaultFont",18,"bold")).pack(anchor="w")
@@ -352,6 +351,28 @@ class Workbench:
         status_frame.grid(row=3,column=0,sticky="ew");status_frame.columnconfigure(0,weight=1)
         ttk.Label(status_frame,textvariable=self.status,wraplength=630,style="TLabel").grid(row=0,column=0,sticky="w")
         ttk.Label(status_frame,text="Local client · no background uploads",foreground=MUTED).grid(row=0,column=1,sticky="e",padx=(8,0))
+
+    def _build_menu(self):
+        menu=tk.Menu(self.root)
+        mac=self.root.tk.call("tk","windowingsystem")=="aqua"
+        key="Command" if mac else "Control"
+        label="Cmd" if mac else "Ctrl"
+        session=tk.Menu(menu,tearoff=False)
+        session.add_command(label="New instance",accelerator=f"{label}+N",command=self.new_instance)
+        session.add_command(label="Edit message…",accelerator=f"{label}+Shift+E",command=self.edit_message)
+        session.add_separator()
+        session.add_command(label="Close window",accelerator=f"{label}+W",command=self.close)
+        menu.add_cascade(label="File",menu=session)
+        help_menu=tk.Menu(menu,tearoff=False)
+        help_menu.add_command(label="About Kafka Workbench",command=lambda:messagebox.showinfo(
+            "Kafka Workbench",f"Kafka Workbench {APP_VERSION}\nLocal Kafka learning client",parent=self.root))
+        menu.add_cascade(label="Help",menu=help_menu)
+        self.root.configure(menu=menu)
+        self.menu=menu
+        # No keyboard action sends messages or commits offsets implicitly.
+        self.root.bind(f"<{key}-n>",lambda event:(self.new_instance(),"break")[1])
+        self.root.bind(f"<{key}-Shift-E>",lambda event:(self.edit_message(),"break")[1])
+        self.root.bind(f"<{key}-w>",lambda event:(self.close(),"break")[1])
 
     def _resize_session(self, event):
         # Constrain width only, never height. The child keeps its natural size.
@@ -663,18 +684,6 @@ class Workbench:
 
     def force_close(self):
         if self.closing and not self.shutdown.is_set():self.shutdown.set();self.root.destroy()
-
-
-def instance_command():
-    """Launch a separate instance from source or from a frozen distribution."""
-    if getattr(sys, "frozen", False):
-        # The frozen executable is the app, not the Python interpreter.
-        # Reset the PyInstaller environment so the child can outlive the parent.
-        return [sys.executable], str(pathlib.Path(sys.executable).resolve().parent), {
-            **os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"
-        }
-    script=pathlib.Path(__file__).resolve()
-    return [sys.executable,str(script)], str(script.parent), os.environ.copy()
 
 
 def smoke_test(gui=False):

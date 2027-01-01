@@ -1,4 +1,6 @@
 # Kafka Workbench
+
+<img src="assets/workbench.svg" width="104" alt="Kafka Workbench app icon">
 Cross-platform desktop Kafka workbench for hands-on learning and development. Produce and consume messages, inspect partitions and offsets, experiment with consumer groups, and connect securely to Kafka clusters.
 
 Use separate windows as producers and consumers connected to a real cluster. Each window has its own client ID, configuration, session and message history. Kafka Workbench does not simulate Kafka: partition IDs and offsets shown for acknowledged sends and consumed records come from the broker.
@@ -9,19 +11,19 @@ Use the [Releases page](https://github.com/salimsaidhemed/kafka-workbench/releas
 
 | Platform | Portable | Installer |
 | --- | --- | --- |
-| Windows x64 | ZIP (extract; run KafkaWorkbench.exe) | Setup EXE (per-user installation, Start menu and uninstaller) |
+| Windows x64 | Standalone portable EXE (run directly); folder ZIP alternative (fully extract) | Setup EXE (per-user installation, Start menu and uninstaller) |
 | macOS Apple Silicon | ZIP (extract and open KafkaWorkbench.app) | PKG (installs to Applications) |
 | macOS Intel | ZIP (extract and open KafkaWorkbench.app) | PKG (installs to Applications) |
 | Linux x86-64 | TAR.GZ (extract; run KafkaWorkbench/KafkaWorkbench) | DEB (install with sudo apt install ./kafka-workbench_VERSION_amd64.deb) |
 
-The packaged app bundles Python, Tcl/Tk and the native Kafka client; no separate Python install is needed. A graphical desktop and reachable Kafka broker are still required. The initial Linux build targets Ubuntu 22.04 or compatible systems (glibc 2.35 or newer); the DEB is for Debian/Ubuntu-compatible distributions. macOS builds target current macOS on their respective native runner architecture. Older OS versions, Windows/Linux ARM64 and RPM packaging are not included in this initial matrix. Windows installers and macOS packages are not developer-signed/notarized, so OS trust warnings may occur. Do not disable security controls globally: verify the source and SHA-256 checksums before running. Signing can be configured later using the maintainer's own signing credentials.
+The packaged app bundles Python, Tcl/Tk and the native Kafka client; no separate Python install is needed. A graphical desktop and reachable Kafka broker are still required. The initial Linux build targets Ubuntu 22.04 or compatible systems (glibc 2.35 or newer); the DEB is for Debian/Ubuntu-compatible distributions. macOS builds target current macOS on their respective native runner architecture. Older OS versions, Windows/Linux ARM64 and RPM packaging are not included in this initial matrix. Windows executables/installers and macOS packages are not developer-signed/notarized, so OS trust warnings may occur. Do not disable security controls globally: verify the source and SHA-256 checksums before running. Signing can be configured later using the maintainer's own signing credentials.
 
 ### CI/CD and pull requests
 
 1. Create a feature/fix branch from `main`, then open a PR.
 2. GitHub Actions executes Kafka unit tests, Linux GUI regression tests, and native PyInstaller packaged smoke tests. Every matrix leg generates portable and installer artifacts, retained for 14 days.
 3. Review the Actions run, download the correct platform artifact, extract the outer artifact ZIP, and try the internal package against a disposable lab cluster. The maintainers merge after testing.
-4. Push a tag such as `v1.1.0` from the reviewed commit on `main`, matching `version.py`. The tag workflow verifies the version, reruns the matrix, verifies checksums, and creates a GitHub Release with all platform packages. Do not create the release manually before this job completes. A push to `main` builds artifacts but does not publish a release.
+4. Push a tag such as `v1.1.1` from the reviewed commit on `main`, matching `version.py`. The tag workflow verifies the version, reruns the matrix, verifies checksums, and creates a GitHub Release with all platform packages. Do not create the release manually before this job completes. A push to `main` builds artifacts but does not publish a release.
 
 To build locally from source, install Python 3.12, then:
 
@@ -32,9 +34,19 @@ python packaging/build.py
 
 The `dist/` directory contains the frozen app. The packaging scripts in `packaging/` generate native installers on their corresponding OS. Windows uses Inno Setup, macOS uses the built-in pkgbuild, and Linux uses dpkg-deb. CI pins direct packaging dependencies, but transitive dependency resolution and runner images may vary; byte-identical reproducibility is not claimed.
 
+### Windows portable troubleshooting
+
+- Prefer `Kafka-Workbench-VERSION-windows-x64-portable.exe`. This is a separate, standalone one-file build. Run without elevation from a normal user folder; startup may take a little longer while the bundle extracts into the OS-managed user temp directory. If downloaded from Actions, extract the outer GitHub artifact ZIP first.
+- Alternatively fully extract `...-portable.zip` and run `KafkaWorkbench.exe` inside the extracted folder. Keep the entire `_internal` directory and all other files beside it. Launching from within Explorer's ZIP preview or copying just this EXE can fail.
+- If an application-level startup error occurs, Workbench attempts to write a bounded local `%LOCALAPPDATA%\KafkaWorkbench\logs\startup.log` (macOS: `~/Library/Logs/KafkaWorkbench/startup.log`; Linux: `$XDG_STATE_HOME/kafka-workbench/logs/startup.log`, default `~/.local/state`). It contains version, exception type and frame locations, not passwords or Kafka messages. Bootloader/OS failures may occur before the app can write it. Share the exact error and sanitized diagnostic details.
+- If OS security software blocks the file, verify the release and checksum first and review the warning with your administrator. Do not turn off security controls. The setup EXE remains an alternative.
+- CI validates the one-file EXE and the folder ZIP in separate clean paths before publishing Windows artifacts.
+
+See [engineering architecture and quality standards](docs/architecture.md) for future contributions.
+
 ## Updating from v1.0
 
-Close all running instances. Extract this release over the previous application folder (or replace its `app.py` with the updated copy), then relaunch as usual. The existing virtual environment can be reused.
+Close all running instances. Extract the complete source release over the previous application folder, then relaunch as usual. For packaged versions install or extract the new package into its own folder; do not mix binaries from different releases. The existing virtual environment can be reused.
 
 Version 1.1 prevents the producer message value field from collapsing on short windows or high-DPI displays. Scroll the Session panel to access the full-sized inline editor, or use the pinned **Edit message…** button to open a larger editor. Use **Use message** to apply the draft before sending it.
 
@@ -64,7 +76,7 @@ If you prefer manual setup:
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python app.py
+.venv/bin/python launcher.py
 ```
 
 On Windows use `.venv\Scripts\python.exe` in place of `.venv/bin/python`.

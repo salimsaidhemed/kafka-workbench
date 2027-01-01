@@ -52,17 +52,24 @@ def collect_notices() -> Path:
 
 def main():
     notices = collect_notices()
-    args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir",
-            "--name", "KafkaWorkbench", "--windowed",
+    subprocess.run([sys.executable,"packaging/generate_icon.py"],cwd=ROOT,check=True)
+    args = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--windowed",
             "--additional-hooks-dir", "packaging/hooks",
             "--add-data", "LICENSE:licenses", "--add-data", "README.md:docs",
             "--add-data", f"{notices.relative_to(ROOT).as_posix()}:licenses/third-party"]
+    if sys.platform == "win32":
+        args += ["--icon","build/branding/kafka-workbench.ico"]
     if sys.platform == "darwin":
-        args += ["--osx-bundle-identifier", "io.github.salimsaidhemed.kafka-workbench",
-                 "--target-architecture", platform.machine()]
-    args.append("app.py")
-    subprocess.run(args,cwd=ROOT,check=True)
-    # A tag/asset version comes from version.py; the GUI uses the same value.
+        args += ["--icon","build/branding/kafka-workbench.icns",
+                 "--osx-bundle-identifier","io.github.salimsaidhemed.kafka-workbench",
+                 "--target-architecture",platform.machine()]
+    subprocess.run(args+["--onedir","--name","KafkaWorkbench","launcher.py"],cwd=ROOT,check=True)
+    if sys.platform == "win32":
+        # Separate one-file output and work directory. The installer remains onedir.
+        (ROOT/"build"/"portable-spec").mkdir(parents=True,exist_ok=True)
+        subprocess.run(args+["--onefile","--name","KafkaWorkbenchPortable",
+            "--distpath","dist/portable","--workpath","build/portable",
+            "--specpath","build/portable-spec","launcher.py"],cwd=ROOT,check=True)
     print(f"Built Kafka Workbench {APP_VERSION} for {sys.platform}/{platform.machine()}")
 
 

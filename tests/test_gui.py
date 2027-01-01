@@ -6,6 +6,8 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 import unittest
+import threading
+import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,6 +51,28 @@ class GUIRegressionTests(unittest.TestCase):
         app.payload.delete("1.0","end")
         app.payload.insert("1.0","test")
         self.assertEqual(app.payload.get("1.0","end-1c"),"test")
+
+    def test_worker_posts_events_for_main_thread(self):
+        app=self.app
+        ui_thread=threading.get_ident()
+        worker_thread=[]
+        def action():
+            worker_thread.append(threading.get_ident())
+            app.post("status","Worker completed")
+        app.start_worker("metadata",action,app.security)
+        self.assertIsNotNone(app.worker)
+        deadline=time.monotonic()+3
+        while app.busy and time.monotonic()<deadline:
+            self.root.update()
+            time.sleep(.02)
+        self.assertFalse(app.busy)
+        self.assertEqual(len(worker_thread),1)
+        self.assertNotEqual(worker_thread[0],ui_thread)
+        self.assertEqual(app.status.get(),"Worker completed")
+
+    def test_branding_and_native_menu_created(self):
+        self.assertEqual(self.app.app_icon.width(),64)
+        self.assertGreaterEqual(self.app.menu.index("end"),1)
 
     def test_expanded_editor_applies_without_sending(self):
         app=self.app

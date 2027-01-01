@@ -9,10 +9,11 @@ tar -C dist -czf "artifacts/Kafka-Workbench-${version}-linux-x64-portable.tar.gz
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/opt/kafka-workbench" "$stage/usr/bin" "$stage/usr/share/applications" \
-    "$stage/usr/share/doc/kafka-workbench" "$stage/DEBIAN"
+    "$stage/usr/share/doc/kafka-workbench" "$stage/usr/share/icons/hicolor/256x256/apps" "$stage/DEBIAN"
 cp -a dist/KafkaWorkbench/. "$stage/opt/kafka-workbench/"
 ln -s /opt/kafka-workbench/KafkaWorkbench "$stage/usr/bin/kafka-workbench"
 cp LICENSE "$stage/usr/share/doc/kafka-workbench/copyright"
+cp build/branding/kafka-workbench.png "$stage/usr/share/icons/hicolor/256x256/apps/kafka-workbench.png"
 cat > "$stage/usr/share/applications/kafka-workbench.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -20,6 +21,7 @@ Name=Kafka Workbench
 Comment=Kafka producer and consumer lab
 Exec=/opt/kafka-workbench/KafkaWorkbench
 Terminal=false
+Icon=kafka-workbench
 Categories=Development;Network;
 DESKTOP
 chmod 644 "$stage/usr/share/applications/kafka-workbench.desktop"
