@@ -65,11 +65,11 @@ def main():
                  "--target-architecture",platform.machine()]
     subprocess.run(args+["--onedir","--name","KafkaWorkbench","launcher.py"],cwd=ROOT,check=True)
     if sys.platform == "win32":
-        # Separate one-file output and work directory. The installer remains onedir.
-        (ROOT/"build"/"portable-spec").mkdir(parents=True,exist_ok=True)
+        # Separate one-file output and work directory. Keep both differently named spec
+        # files at the root so relative data/icon paths resolve identically.
         subprocess.run(args+["--onefile","--name","KafkaWorkbenchPortable",
             "--distpath","dist/portable","--workpath","build/portable",
-            "--specpath","build/portable-spec","launcher.py"],cwd=ROOT,check=True)
+            "launcher.py"],cwd=ROOT,check=True)
     print(f"Built Kafka Workbench {APP_VERSION} for {sys.platform}/{platform.machine()}")
 
 
